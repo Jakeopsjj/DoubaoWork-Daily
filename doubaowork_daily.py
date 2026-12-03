@@ -75,6 +75,69 @@ LEGACY_CLAIM_PATH = "/alice/ug/campaign/item/reward/claim/"
 CLAIM_PATH = "/alice/ug/campaign/landing/checkin"
 CLAIM_ENDPOINT_ITEM_REWARD = "item_reward"
 CLAIM_ENDPOINT_LANDING_CHECKIN = "landing_checkin"
+
+# ── AgwCommonParam（字节 AGW 通用参数）──
+# 从豆包 web bundle（chat.bedcd61c0d.js）逆向：它就是一个**明文 JSON**，
+# 由活动页按 URL query 与 Cookie 里的设备信息拼出来，再以
+# `Agw-Js-Conv: str` 约定序列化成字符串塞进请求体。没有加密、没有 WASM。
+# 字段清单见 bundle 里 buildAgwCommonParam 的返回对象。
+DOUBAO_AID = int(os.getenv("DOUBAOWORK_AID", "497858"))
+AGW_JS_CONV_HEADER = {"Agw-Js-Conv": "str"}
+
+
+def build_agw_common_param(
+    account: "Account",
+    *,
+    extra: Optional[Dict[str, Any]] = None,
+    include_aid: bool = True,
+) -> Dict[str, Any]:
+    """按官方活动页的构造方式拼 AgwCommonParam。
+
+    取值优先级：显式环境变量 > Cookie 里的设备字段 > 内置默认值。
+    没有的值不写进 JSON（官方也是 `...{}` 展开，缺省即不出现）。
+    """
+    def env(name: str, default: str = "") -> str:
+        return os.getenv(name, "").strip() or default
+
+    device_id = account.device_id or env("DOUBAOWORK_DEVICE_ID")
+    web_id = account.web_id or env("DOUBAOWORK_WEB_ID")
+    pc_version = account.client_version or env("DOUBAOWORK_CLIENT_VERSION")
+    os_name = env("DOUBAOWORK_OS", "windows")
+    region = env("DOUBAOWORK_REGION", "cn")
+    platform = env("DOUBAOWORK_DEVICE_PLATFORM", "web")
+
+    params: Dict[str, Any] = {
+        "version_code": env("DOUBAOWORK_VERSION_CODE", "0"),
+        "language": env("DOUBAOWORK_LANGUAGE", "zh"),
+        "device_platform": platform,
+        "doubao_device_platform": platform,
+        "os": os_name,
+        "real_aid": DOUBAO_AID,
+        "pkg_type": env("DOUBAOWORK_PKG_TYPE", "web"),
+        "device_id": device_id,
+        "pc_version": pc_version,
+        "doubao_pc_version": pc_version,
+        "web_id": web_id,
+        "tea_uuid": web_id or device_id,
+        "region": region,
+        "sys_region": region,
+        "samantha_web": 1,
+        "web_platform": platform,
+        "use-olympus-account": 1,
+    }
+    if include_aid:
+        params["aid"] = DOUBAO_AID
+    # 去掉空值，保持与官方「没有就不出现」一致
+    params = {k: v for k, v in params.items() if v not in ("", None)}
+    if extra:
+        params.update({k: v for k, v in extra.items() if v not in ("", None)})
+    return params
+
+
+def agw_param_enabled() -> bool:
+    """默认关闭：先按原样跑，显式开启才带 AgwCommonParam。"""
+    raw = os.getenv("DOUBAOWORK_SEND_AGW_PARAM", "").strip().lower()
+    return raw in ("1", "true", "yes", "on")
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 STATE_FILE = os.getenv("DOUBAOWORK_STATE_FILE", "").strip() or os.path.join(
     SCRIPT_DIR, "doubaowork_state.json"
@@ -1326,8 +1389,19 @@ def _claim_daily_locked(
     store.save(entry)
     _ensure_ledger_day(entry, now_ms_fn)
 
+    payload: Dict[str, Any] = {"scene": task["group"]}
+    if agw_param_enabled():
+        # 官方活动页把 AgwCommonParam 作为 JSON 字符串放进请求体（Agw-Js-Conv: str）
+        payload["AgwCommonParam"] = json.dumps(
+            build_agw_common_param(client.account), ensure_ascii=False, separators=(",", ":")
+        )
+        # 同名字段在 header 里再带一份，兼容网关两种读取方式
+        try:
+            client.session.headers.update(AGW_JS_CONV_HEADER)  # type: ignore[attr-defined]
+        except Exception:
+            pass
     try:
-        response = client.post(CLAIM_PATH, {"scene": task["group"]})
+        response = client.post(CLAIM_PATH, payload)
     except DoubaoError as error:
         if exact_integer(error.code) == OFFICIAL_SYSTEM_ERROR_CODE:
             if entry.pending is not None:
