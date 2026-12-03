@@ -84,6 +84,15 @@ Cookie
 
 如果 landing 返回 `710010702`，当前页面需要官方活动页 SDK 生成 `biz_params` 和 `AgwCommonParam`。脚本不会伪造这两个风控字段，也不会把动作回执写成完成；pending 会保留，后续只读回查。
 
+> 🔑 **客户端判据（2026-12 定位）**：签到活动页 `https://www.doubao.com/pc/agent-explore` 会校验
+> 「是否豆包电脑版」，社区实测判据就是 **UA 里有没有 `SamanthaDoubao` 子串** —— 不带它一律被
+> 「仅支持在豆包电脑版参与」拦下。本脚本自 v1.3.5 起默认 UA 就带 `SamanthaDoubao/2.33.5`，
+> 可用 `DOUBAOWORK_USER_AGENT` 覆盖。
+>
+> ⚠️ **代价提醒**：有实测记录指出，未签到时发 `landing/checkin` 拿到 `710010702` 会**吃掉当天额度**
+> （之后在客户端点签到会提示「当前暂不符合领取条件」，不可回滚）。脚本保持「先读状态、已签不发写请求」，
+> 但请**不要在未确认可行前反复重试**。
+
 > 🧩 **`AgwCommonParam` 已可复现**（2026-12）：逆向豆包 web bundle 确认它只是**明文 JSON**
 > —— 由 `buildAgwCommonParam()` 按 URL query + Cookie 设备信息拼装（`aid` / `device_id` /
 > `web_id` / `tea_uuid` / `region` / `samantha_web` / `use-olympus-account` …），

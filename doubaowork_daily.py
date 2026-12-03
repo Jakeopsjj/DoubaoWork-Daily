@@ -63,11 +63,18 @@ except Exception:
     pass
 
 BASE_URL = os.getenv("DOUBAOWORK_BASE_URL", "").strip().rstrip("/") or "https://www.doubao.com"
+# 豆包签到活动页会校验「是否电脑版客户端」，实测判据就是 UA 里有没有
+# SamanthaDoubao 子串（社区实测，tututashu/doubao-auto-checkin README 233 行）。
+# 不带它一律被「仅支持在豆包电脑版参与」拦下，所以默认就带客户端标识。
+CLIENT_UA_TOKEN = "SamanthaDoubao/2.33.5"
 DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/147.0.0.0 Safari/537.36"
+    "Chrome/147.0.0.0 Safari/537.36 "
+    + CLIENT_UA_TOKEN
 )
+# 签到活动页（仅供诊断与文档引用；脚本仍走接口，不驱动 UI）
+LANDING_PAGE = "https://www.doubao.com/pc/agent-explore"
 DEFAULT_CLIENT_VERSION = "2.33.5"
 RUNTIME_VERSION = "3.42.2"
 V3_GROUP = "pc_incentive_task_mvp_v3"

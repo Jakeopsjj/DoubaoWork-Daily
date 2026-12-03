@@ -1157,3 +1157,15 @@ class AgwCommonParamTests(unittest.TestCase):
             self.assertTrue(dw.agw_param_enabled())
         finally:
             os.environ.pop("DOUBAOWORK_SEND_AGW_PARAM", None)
+
+class ClientUaTests(unittest.TestCase):
+    """活动页判据：UA 里必须带 SamanthaDoubao，否则被「仅支持电脑版」拦截。"""
+
+    def test_default_ua_carries_client_marker(self):
+        import doubaowork_daily as dw
+        self.assertIn("SamanthaDoubao", dw.DEFAULT_USER_AGENT)
+        self.assertIn("SamanthaDoubao", dw.CLIENT_UA_TOKEN)
+
+    def test_landing_page_constant(self):
+        import doubaowork_daily as dw
+        self.assertEqual("https://www.doubao.com/pc/agent-explore", dw.LANDING_PAGE)
