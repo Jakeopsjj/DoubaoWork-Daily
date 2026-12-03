@@ -84,6 +84,22 @@ Cookie
 
 如果 landing 返回 `710010702`，当前页面需要官方活动页 SDK 生成 `biz_params` 和 `AgwCommonParam`。脚本不会伪造这两个风控字段，也不会把动作回执写成完成；pending 会保留，后续只读回查。
 
+> 🧩 **`AgwCommonParam` 已可复现**（2026-12）：逆向豆包 web bundle 确认它只是**明文 JSON**
+> —— 由 `buildAgwCommonParam()` 按 URL query + Cookie 设备信息拼装（`aid` / `device_id` /
+> `web_id` / `tea_uuid` / `region` / `samantha_web` / `use-olympus-account` …），
+> 再按 `Agw-Js-Conv: str` 约定序列化，没有加密也没有 WASM。
+>
+> ```bash
+> DOUBAOWORK_SEND_AGW_PARAM=1 python doubaowork_daily.py
+> ```
+>
+> 设备字段可用 `DOUBAOWORK_AID`（默认 497858）、`DOUBAOWORK_OS`、`DOUBAOWORK_REGION`、
+> `DOUBAOWORK_VERSION_CODE`、`DOUBAOWORK_DEVICE_PLATFORM` 覆盖。默认关闭，原有行为不变。
+>
+> `biz_params` 仍然待确认：`chat.*.js` 全量搜索 0 命中，`landing/checkin` 也只在客户端出现，
+> 判断来自客户端 SDK。若开启后业务码从 `710010702` 变成别的，说明 AGW 这一段已对上，
+> 剩下只有 `biz_params`。
+
 ---
 
 <a id="credentials"></a>
