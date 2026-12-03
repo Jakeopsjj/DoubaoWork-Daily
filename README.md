@@ -112,6 +112,24 @@ Cookie
 ---
 
 <a id="credentials"></a>
+
+### 🖥️ 浏览器模式（绕开 SDK 签名，推荐用于「签到按钮点不了」的账号）
+
+服务端要求活动页 SDK 现场生成 `biz_params`，纯 HTTP 复现不了；但社区实测证明
+**带上客户端 UA 后用真实浏览器打开活动页点按钮是可行的** —— 签名由页面自己的 JS 生成。
+
+```bash
+pip install playwright && python -m playwright install chromium
+python doubaowork_daily.py --browser              # 无头
+python doubaowork_daily.py --browser --browser-headful   # 看着它点（调试）
+```
+
+流程：注入 Cookie → 打开 `https://www.doubao.com/pc/agent-explore` → 先判断是否已签到
+→ 按「立即领取 / 立即签到 / 去签到 / 领取」候选文案点击 → 截图存档到 `screenshots/`。
+
+结果码：`claimed`（点了且页面显示已签到）/ `already`（本来已签）/ `clicked`（点了待确认）/
+`unknown`（找不到按钮，通常未登录或改版）。按钮文案变了就补进 `BROWSER_CLICK_TEXTS`。
+
 ## 🔑 凭据与环境变量
 
 ### 账号

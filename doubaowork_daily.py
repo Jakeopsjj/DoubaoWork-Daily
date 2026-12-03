@@ -1608,12 +1608,105 @@ def notify(title: str, content: str) -> None:
             log("📢 企业微信异常: %s" % redact_sensitive_text(error)[:60])
 
 
+# ── 浏览器模式（绕开 SDK 签名）──
+# 服务端要求活动页 SDK 生成 biz_params，纯 HTTP 复现不了；但社区实测（tututashu/
+# doubao-auto-checkin）证明：带上客户端 UA 后用真实浏览器打开活动页点按钮是可行的，
+# 因为签名由页面自己的 JS 生成。这里就是那条路径，作为纯 HTTP 之外的可靠兜底。
+BROWSER_CLICK_TEXTS = ("立即领取", "立即签到", "去签到", "领取")
+BROWSER_ALREADY_TEXTS = ("已签到", "今日已领", "已领取", "明天再来")
+
+
+def browser_checkin(
+    account: "Account",
+    *,
+    headless: bool = True,
+    timeout_ms: int = 480_000,
+    screenshot_dir: Optional[str] = None,
+) -> Dict[str, Any]:
+    """用真实 Chromium 打开签到活动页并点击签到。返回 {status, message, screenshot}。"""
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError as exc:
+        raise DoubaoError(
+            "浏览器模式需要 playwright：pip install playwright && python -m playwright install chromium",
+            501,
+            "BROWSER_DEPS_MISSING",
+        ) from exc
+
+    import time as _time
+
+    shots = screenshot_dir or os.path.join(SCRIPT_DIR, "screenshots")
+    os.makedirs(shots, exist_ok=True)
+    shot = os.path.join(shots, "checkin-%s-%d.png" % (re.sub(r"[^\w.-]", "_", account.name), int(_time.time())))
+    outcome: Dict[str, Any] = {"status": "unknown", "message": "", "screenshot": shot}
+    budget_s = max(30.0, timeout_ms / 1000.0)
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=headless, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        try:
+            context = browser.new_context(
+                user_agent=account.user_agent,
+                viewport={"width": 1360, "height": 900},
+                locale="zh-CN",
+            )
+            for name, value in (account.cookie_pairs or {}).items():
+                context.add_cookies([{
+                    "name": name, "value": value, "domain": ".doubao.com", "path": "/",
+                }])
+            page = context.new_page()
+            page.goto(LANDING_PAGE, timeout=int(min(60000, budget_s * 1000)), wait_until="domcontentloaded")
+            page.wait_for_timeout(3500)
+
+            # 幂等：已签到就别再点
+            body = page.inner_text("body")
+            for marker in BROWSER_ALREADY_TEXTS:
+                if marker in body:
+                    outcome.update(status="already", message="页面显示「%s」" % marker)
+                    break
+            else:
+                clicked = None
+                for text in BROWSER_CLICK_TEXTS:
+                    try:
+                        loc = page.get_by_text(text, exact=False).first
+                        if loc.count() and loc.is_visible():
+                            loc.click(timeout=10000)
+                            clicked = text
+                            break
+                    except Exception:
+                        continue
+                if clicked:
+                    page.wait_for_timeout(3500)
+                    after = page.inner_text("body")
+                    ok = any(m in after for m in BROWSER_ALREADY_TEXTS) or "成功" in after
+                    outcome.update(
+                        status="claimed" if ok else "clicked",
+                        message="已点击「%s」%s" % (clicked, "，页面显示已签到" if ok else "，结果待确认"),
+                    )
+                else:
+                    outcome.update(status="unknown", message="页面上没找到签到按钮（可能改版或未登录）")
+        finally:
+            try:
+                page.screenshot(path=shot, full_page=True)  # type: ignore[possibly-undefined]
+            except Exception:
+                pass
+            try:
+                browser.close()
+            except Exception:
+                pass
+    return outcome
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="豆包工作每日奖励")
     parser.add_argument("--version", action="version", version="%(prog)s " + __version__)
     parser.add_argument("--query", action="store_true", help="只查询，不领取")
     parser.add_argument("--only", type=int, default=0, help="只跑第 N 个账号")
     parser.add_argument("--no-notify", action="store_true", help="关闭通知")
+    parser.add_argument(
+        "--browser", action="store_true",
+        help="用真实浏览器打开活动页点签到（需要 playwright；绕开 SDK 签名问题）",
+    )
+    parser.add_argument("--browser-headful", action="store_true", help="--browser 时显示浏览器窗口（调试用）")
     args = parser.parse_args()
     if args.no_notify:
         os.environ["DOUBAOWORK_NO_NOTIFY"] = "1"
@@ -1632,6 +1725,25 @@ def main() -> int:
     lines = ["🫘 豆包工作每日奖励", ""]
     failed = 0
     action = "query" if args.query else "claim"
+
+    if getattr(args, "browser", False) and action == "claim":
+        for index, account in enumerate(accounts, 1):
+            log("")
+            log("[%d/%d] %s · 浏览器模式" % (index, len(accounts), account.name))
+            try:
+                outcome = browser_checkin(account, headless=not getattr(args, "browser_headful", False))
+                log("   %s: %s" % (outcome["status"], outcome["message"]))
+                log("   截图: %s" % outcome["screenshot"])
+                lines.append("%s: %s" % (account.name, outcome["message"]))
+                if outcome["status"] not in ("claimed", "already", "clicked"):
+                    failed += 1
+            except Exception as exc:
+                log("   ❌ %s" % exc)
+                lines.append("%s: 失败 %s" % (account.name, exc))
+                failed += 1
+        log("")
+        log("\n".join(lines))
+        return 0 if failed == 0 else 1
     for index, account in enumerate(accounts, 1):
         client: Optional[DoubaoClient] = None
         result: Optional[Dict[str, Any]] = None
