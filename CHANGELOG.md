@@ -1,3 +1,27 @@
+## [1.4.0] - 2026-12-04
+
+### Added
+
+- `--browser` 浏览器签到模式：注入 Cookie → 打开 `https://www.doubao.com/pc/agent-explore`
+  → 幂等判断 → 点击「立即签到」→ 截图存档。绕开服务端要求的活动页 SDK 签名
+  （`biz_params` 由页面 JS 现场生成），依赖 `playwright`。
+- `--browser-headful`：显示浏览器窗口，便于排查。
+- 结果码：`claimed` / `already` / `clicked` / `unknown` / `client_only` / `network`。
+
+### Changed
+
+- 默认 UA 追加 `SamanthaDoubao/2.33.3` 客户端标识（活动页以 `/SamanthaDoubao/` 正则检测，
+  不带会被「仅支持在豆包电脑版参与」拦下）。
+- 浏览器模式逐行对齐社区实测通过的实现：按钮优先 `get_by_role("button")`、
+  幂等判据用「每日签到在而立即签到不在」、导航 5/15/30 分桶退避。
+
+### Known
+
+- 纯 HTTP 路径（`DOUBAOWORK_SEND_AGW_PARAM=1`）已实现 `AgwCommonParam`（明文 JSON，
+  字段来自 web bundle），但 `biz_params` 来自客户端 SDK，web 侧无痕迹，仍待确认。
+- 有实测记录指出：未签到时调 `landing/checkin` 失败会吃掉当天额度且不可回滚，
+  请勿反复重试。
+
 # 更新日志
 
 ## v1.3.4（2026-11-14）

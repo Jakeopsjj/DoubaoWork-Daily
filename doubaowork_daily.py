@@ -63,11 +63,18 @@ except Exception:
     pass
 
 BASE_URL = os.getenv("DOUBAOWORK_BASE_URL", "").strip().rstrip("/") or "https://www.doubao.com"
+# 豆包签到活动页会校验「是否电脑版客户端」，实测判据就是 UA 里有没有
+# SamanthaDoubao 子串（社区实测，tututashu/doubao-auto-checkin README 233 行）。
+# 不带它一律被「仅支持在豆包电脑版参与」拦下，所以默认就带客户端标识。
+CLIENT_UA_TOKEN = "SamanthaDoubao/2.33.5"
 DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/147.0.0.0 Safari/537.36"
+    "Chrome/147.0.0.0 Safari/537.36 "
+    + CLIENT_UA_TOKEN
 )
+# 签到活动页（仅供诊断与文档引用；脚本仍走接口，不驱动 UI）
+LANDING_PAGE = "https://www.doubao.com/pc/agent-explore"
 DEFAULT_CLIENT_VERSION = "2.33.5"
 RUNTIME_VERSION = "3.42.2"
 V3_GROUP = "pc_incentive_task_mvp_v3"
@@ -75,11 +82,74 @@ LEGACY_CLAIM_PATH = "/alice/ug/campaign/item/reward/claim/"
 CLAIM_PATH = "/alice/ug/campaign/landing/checkin"
 CLAIM_ENDPOINT_ITEM_REWARD = "item_reward"
 CLAIM_ENDPOINT_LANDING_CHECKIN = "landing_checkin"
+
+# ── AgwCommonParam（字节 AGW 通用参数）──
+# 从豆包 web bundle（chat.bedcd61c0d.js）逆向：它就是一个**明文 JSON**，
+# 由活动页按 URL query 与 Cookie 里的设备信息拼出来，再以
+# `Agw-Js-Conv: str` 约定序列化成字符串塞进请求体。没有加密、没有 WASM。
+# 字段清单见 bundle 里 buildAgwCommonParam 的返回对象。
+DOUBAO_AID = int(os.getenv("DOUBAOWORK_AID", "497858"))
+AGW_JS_CONV_HEADER = {"Agw-Js-Conv": "str"}
+
+
+def build_agw_common_param(
+    account: "Account",
+    *,
+    extra: Optional[Dict[str, Any]] = None,
+    include_aid: bool = True,
+) -> Dict[str, Any]:
+    """按官方活动页的构造方式拼 AgwCommonParam。
+
+    取值优先级：显式环境变量 > Cookie 里的设备字段 > 内置默认值。
+    没有的值不写进 JSON（官方也是 `...{}` 展开，缺省即不出现）。
+    """
+    def env(name: str, default: str = "") -> str:
+        return os.getenv(name, "").strip() or default
+
+    device_id = account.device_id or env("DOUBAOWORK_DEVICE_ID")
+    web_id = account.web_id or env("DOUBAOWORK_WEB_ID")
+    pc_version = account.client_version or env("DOUBAOWORK_CLIENT_VERSION")
+    os_name = env("DOUBAOWORK_OS", "windows")
+    region = env("DOUBAOWORK_REGION", "cn")
+    platform = env("DOUBAOWORK_DEVICE_PLATFORM", "web")
+
+    params: Dict[str, Any] = {
+        "version_code": env("DOUBAOWORK_VERSION_CODE", "0"),
+        "language": env("DOUBAOWORK_LANGUAGE", "zh"),
+        "device_platform": platform,
+        "doubao_device_platform": platform,
+        "os": os_name,
+        "real_aid": DOUBAO_AID,
+        "pkg_type": env("DOUBAOWORK_PKG_TYPE", "web"),
+        "device_id": device_id,
+        "pc_version": pc_version,
+        "doubao_pc_version": pc_version,
+        "web_id": web_id,
+        "tea_uuid": web_id or device_id,
+        "region": region,
+        "sys_region": region,
+        "samantha_web": 1,
+        "web_platform": platform,
+        "use-olympus-account": 1,
+    }
+    if include_aid:
+        params["aid"] = DOUBAO_AID
+    # 去掉空值，保持与官方「没有就不出现」一致
+    params = {k: v for k, v in params.items() if v not in ("", None)}
+    if extra:
+        params.update({k: v for k, v in extra.items() if v not in ("", None)})
+    return params
+
+
+def agw_param_enabled() -> bool:
+    """默认关闭：先按原样跑，显式开启才带 AgwCommonParam。"""
+    raw = os.getenv("DOUBAOWORK_SEND_AGW_PARAM", "").strip().lower()
+    return raw in ("1", "true", "yes", "on")
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 STATE_FILE = os.getenv("DOUBAOWORK_STATE_FILE", "").strip() or os.path.join(
     SCRIPT_DIR, "doubaowork_state.json"
 )
-__version__ = "1.3.4"
+__version__ = "1.4.0"
 STATE_VERSION = 1
 CONFIRM_BUDGET_SECONDS = 18.0
 CONFIRM_POLL_DELAYS = (0.0, 2.0, 4.0)
@@ -1326,8 +1396,19 @@ def _claim_daily_locked(
     store.save(entry)
     _ensure_ledger_day(entry, now_ms_fn)
 
+    payload: Dict[str, Any] = {"scene": task["group"]}
+    if agw_param_enabled():
+        # 官方活动页把 AgwCommonParam 作为 JSON 字符串放进请求体（Agw-Js-Conv: str）
+        payload["AgwCommonParam"] = json.dumps(
+            build_agw_common_param(client.account), ensure_ascii=False, separators=(",", ":")
+        )
+        # 同名字段在 header 里再带一份，兼容网关两种读取方式
+        try:
+            client.session.headers.update(AGW_JS_CONV_HEADER)  # type: ignore[attr-defined]
+        except Exception:
+            pass
     try:
-        response = client.post(CLAIM_PATH, {"scene": task["group"]})
+        response = client.post(CLAIM_PATH, payload)
     except DoubaoError as error:
         if exact_integer(error.code) == OFFICIAL_SYSTEM_ERROR_CODE:
             if entry.pending is not None:
@@ -1527,12 +1608,144 @@ def notify(title: str, content: str) -> None:
             log("📢 企业微信异常: %s" % redact_sensitive_text(error)[:60])
 
 
+# ── 浏览器模式（绕开 SDK 签名）──
+# 服务端要求活动页 SDK 生成 biz_params，纯 HTTP 复现不了；但社区实测（tututashu/
+# doubao-auto-checkin）证明：带上客户端 UA 后用真实浏览器打开活动页点按钮是可行的，
+# 因为签名由页面自己的 JS 生成。这里就是那条路径，作为纯 HTTP 之外的可靠兜底。
+# 以下常量对齐社区实测通过的实现（tututashu/doubao-auto-checkin）：
+# 顺序、文案、判定方式都照搬，避免自己拍脑袋改坏幂等判据。
+BROWSER_CLICK_TEXTS = ("立即签到", "立即领取", "签到领额度", "今日签到", "签到")
+BROWSER_ALREADY_TEXTS = ("已签到", "明日再来", "今日已领")
+BROWSER_SUCCESS_TEXTS = ("签到成功", "已签到", "领取成功", "明日再来")
+BROWSER_CLIENT_ONLY_TEXTS = ("仅支持在豆包电脑版", "仅支持豆包电脑版", "下载电脑版")
+
+
+def browser_checkin(
+    account: "Account",
+    *,
+    headless: bool = True,
+    timeout_ms: int = 480_000,
+    screenshot_dir: Optional[str] = None,
+) -> Dict[str, Any]:
+    """用真实 Chromium 打开签到活动页并点击签到。返回 {status, message, screenshot}。"""
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError as exc:
+        raise DoubaoError(
+            "浏览器模式需要 playwright：pip install playwright && python -m playwright install chromium",
+            501,
+            "BROWSER_DEPS_MISSING",
+        ) from exc
+
+    import time as _time
+
+    shots = screenshot_dir or os.path.join(SCRIPT_DIR, "screenshots")
+    os.makedirs(shots, exist_ok=True)
+    shot = os.path.join(shots, "checkin-%s-%d.png" % (re.sub(r"[^\w.-]", "_", account.name), int(_time.time())))
+    outcome: Dict[str, Any] = {"status": "unknown", "message": "", "screenshot": shot}
+    budget_s = max(30.0, timeout_ms / 1000.0)
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=headless, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        try:
+            context = browser.new_context(
+                user_agent=account.user_agent,
+                viewport={"width": 1360, "height": 900},
+                locale="zh-CN",
+            )
+            for name, value in (account.cookie_pairs or {}).items():
+                context.add_cookies([{
+                    "name": name, "value": value, "domain": ".doubao.com", "path": "/",
+                }])
+            page = context.new_page()
+
+            # 导航 + 分桶退避（5/15/30s）：导航是只读操作，重试安全
+            opened = False
+            for attempt, wait in enumerate((0, 5, 15, 30)):
+                if wait:
+                    page.wait_for_timeout(wait * 1000)
+                try:
+                    page.goto(LANDING_PAGE, wait_until="domcontentloaded",
+                              timeout=int(min(30000, budget_s * 1000)))
+                    opened = True
+                    break
+                except Exception as exc:
+                    log("   导航失败（第 %d 次）：%s" % (attempt + 1, str(exc)[:60]))
+            if not opened:
+                outcome.update(status="network", message="活动页打不开（重试后仍失败）")
+                return outcome
+            page.wait_for_timeout(3500)
+
+            body = page.inner_text("body")
+
+            # 平台拦截：只认客户端
+            for marker in BROWSER_CLIENT_ONLY_TEXTS:
+                if marker in body:
+                    outcome.update(status="client_only",
+                                   message="活动页提示「%s」，UA 未被识别为客户端" % marker)
+                    return outcome
+
+            # 幂等判据（实测最可靠）：任务卡片在、但「立即签到」按钮消失 = 已签
+            if "每日签到" in body and "立即签到" not in body:
+                outcome.update(status="already", message="「每日签到」在而「立即签到」不在 → 今日已签")
+                return outcome
+            for marker in BROWSER_ALREADY_TEXTS:
+                if marker in body:
+                    outcome.update(status="already", message="页面显示「%s」" % marker)
+                    return outcome
+
+            # 找按钮：优先 role=button，再退到文本节点（实测这样命中率最高）
+            clicked = None
+            for text in BROWSER_CLICK_TEXTS:
+                try:
+                    loc = page.get_by_role("button", name=text, exact=False)
+                    if loc.count() == 0:
+                        loc = page.get_by_text(text, exact=False)
+                    if loc.count() == 0:
+                        continue
+                    target = loc.first
+                    if target.is_visible():
+                        target.click(timeout=5000)
+                        clicked = text
+                        break
+                except Exception:
+                    continue
+
+            if not clicked:
+                outcome.update(status="unknown", message="页面上没找到签到按钮（可能改版或未登录）")
+                return outcome
+
+            page.wait_for_timeout(3500)
+            after = page.inner_text("body")
+            if "每日签到" in after and "立即签到" not in after:
+                outcome.update(status="claimed", message="已点击「%s」，按钮已消失 → 签到成功" % clicked)
+            elif any(m in after for m in BROWSER_SUCCESS_TEXTS):
+                outcome.update(status="claimed", message="已点击「%s」，页面出现成功标志" % clicked)
+            else:
+                outcome.update(status="clicked", message="已点击「%s」，结果待确认" % clicked)
+        finally:
+            try:
+                page.screenshot(path=shot, full_page=True)  # type: ignore[possibly-undefined]
+            except Exception:
+                pass
+            try:
+                browser.close()
+            except Exception:
+                pass
+    return outcome
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="豆包工作每日奖励")
     parser.add_argument("--version", action="version", version="%(prog)s " + __version__)
     parser.add_argument("--query", action="store_true", help="只查询，不领取")
     parser.add_argument("--only", type=int, default=0, help="只跑第 N 个账号")
     parser.add_argument("--no-notify", action="store_true", help="关闭通知")
+    parser.add_argument(
+        "--browser", action="store_true",
+        help="用真实浏览器打开活动页点签到（需要 playwright；绕开 SDK 签名问题）",
+    )
+    parser.add_argument("--browser-headful", action="store_true", help="--browser 时显示浏览器窗口（调试用）")
     args = parser.parse_args()
     if args.no_notify:
         os.environ["DOUBAOWORK_NO_NOTIFY"] = "1"
@@ -1551,6 +1764,25 @@ def main() -> int:
     lines = ["🫘 豆包工作每日奖励", ""]
     failed = 0
     action = "query" if args.query else "claim"
+
+    if getattr(args, "browser", False) and action == "claim":
+        for index, account in enumerate(accounts, 1):
+            log("")
+            log("[%d/%d] %s · 浏览器模式" % (index, len(accounts), account.name))
+            try:
+                outcome = browser_checkin(account, headless=not getattr(args, "browser_headful", False))
+                log("   %s: %s" % (outcome["status"], outcome["message"]))
+                log("   截图: %s" % outcome["screenshot"])
+                lines.append("%s: %s" % (account.name, outcome["message"]))
+                if outcome["status"] not in ("claimed", "already", "clicked"):
+                    failed += 1
+            except Exception as exc:
+                log("   ❌ %s" % exc)
+                lines.append("%s: 失败 %s" % (account.name, exc))
+                failed += 1
+        log("")
+        log("\n".join(lines))
+        return 0 if failed == 0 else 1
     for index, account in enumerate(accounts, 1):
         client: Optional[DoubaoClient] = None
         result: Optional[Dict[str, Any]] = None

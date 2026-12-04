@@ -1115,3 +1115,57 @@ class DoubaoWorkTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class AgwCommonParamTests(unittest.TestCase):
+    """issue #3 跟进：AgwCommonParam 是明文 JSON，字段来自 web bundle 的构造逻辑。"""
+
+    def _account(self, **kw):
+        base = {"device_id": "dev-abc", "web_id": "web-xyz", "client_version": "2.33.5"}
+        base.update(kw)
+        return type("A", (), base)()
+
+    def test_shape_matches_official_fields(self):
+        import doubaowork_daily as dw
+        p = dw.build_agw_common_param(self._account())
+        self.assertEqual(497858, p["aid"])
+        self.assertEqual(p["real_aid"], p["aid"])
+        self.assertEqual("dev-abc", p["device_id"])
+        self.assertEqual("web-xyz", p["web_id"])
+        self.assertEqual("web-xyz", p["tea_uuid"])   # web_id 优先
+        self.assertEqual(1, p["samantha_web"])
+        self.assertEqual(1, p["use-olympus-account"])
+        self.assertEqual("cn", p["region"])
+        self.assertEqual("web", p["device_platform"])
+
+    def test_tea_uuid_falls_back_to_device_id(self):
+        import doubaowork_daily as dw
+        p = dw.build_agw_common_param(self._account(web_id=""))
+        self.assertEqual("dev-abc", p["tea_uuid"])
+
+    def test_empty_values_are_dropped(self):
+        import doubaowork_daily as dw
+        p = dw.build_agw_common_param(self._account(web_id="", device_id=""))
+        self.assertNotIn("device_id", p)
+        self.assertNotIn("web_id", p)
+
+    def test_toggle_defaults_off(self):
+        import doubaowork_daily as dw
+        os.environ.pop("DOUBAOWORK_SEND_AGW_PARAM", None)
+        self.assertFalse(dw.agw_param_enabled())
+        os.environ["DOUBAOWORK_SEND_AGW_PARAM"] = "1"
+        try:
+            self.assertTrue(dw.agw_param_enabled())
+        finally:
+            os.environ.pop("DOUBAOWORK_SEND_AGW_PARAM", None)
+
+class ClientUaTests(unittest.TestCase):
+    """活动页判据：UA 里必须带 SamanthaDoubao，否则被「仅支持电脑版」拦截。"""
+
+    def test_default_ua_carries_client_marker(self):
+        import doubaowork_daily as dw
+        self.assertIn("SamanthaDoubao", dw.DEFAULT_USER_AGENT)
+        self.assertIn("SamanthaDoubao", dw.CLIENT_UA_TOKEN)
+
+    def test_landing_page_constant(self):
+        import doubaowork_daily as dw
+        self.assertEqual("https://www.doubao.com/pc/agent-explore", dw.LANDING_PAGE)

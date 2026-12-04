@@ -84,9 +84,52 @@ Cookie
 
 如果 landing 返回 `710010702`，当前页面需要官方活动页 SDK 生成 `biz_params` 和 `AgwCommonParam`。脚本不会伪造这两个风控字段，也不会把动作回执写成完成；pending 会保留，后续只读回查。
 
+> 🔑 **客户端判据（2026-12 定位）**：签到活动页 `https://www.doubao.com/pc/agent-explore` 会校验
+> 「是否豆包电脑版」，社区实测判据就是 **UA 里有没有 `SamanthaDoubao` 子串** —— 不带它一律被
+> 「仅支持在豆包电脑版参与」拦下。本脚本自 v1.3.5 起默认 UA 就带 `SamanthaDoubao/2.33.5`，
+> 可用 `DOUBAOWORK_USER_AGENT` 覆盖。
+>
+> ⚠️ **代价提醒**：有实测记录指出，未签到时发 `landing/checkin` 拿到 `710010702` 会**吃掉当天额度**
+> （之后在客户端点签到会提示「当前暂不符合领取条件」，不可回滚）。脚本保持「先读状态、已签不发写请求」，
+> 但请**不要在未确认可行前反复重试**。
+
+> 🧩 **`AgwCommonParam` 已可复现**（2026-12）：逆向豆包 web bundle 确认它只是**明文 JSON**
+> —— 由 `buildAgwCommonParam()` 按 URL query + Cookie 设备信息拼装（`aid` / `device_id` /
+> `web_id` / `tea_uuid` / `region` / `samantha_web` / `use-olympus-account` …），
+> 再按 `Agw-Js-Conv: str` 约定序列化，没有加密也没有 WASM。
+>
+> ```bash
+> DOUBAOWORK_SEND_AGW_PARAM=1 python doubaowork_daily.py
+> ```
+>
+> 设备字段可用 `DOUBAOWORK_AID`（默认 497858）、`DOUBAOWORK_OS`、`DOUBAOWORK_REGION`、
+> `DOUBAOWORK_VERSION_CODE`、`DOUBAOWORK_DEVICE_PLATFORM` 覆盖。默认关闭，原有行为不变。
+>
+> `biz_params` 仍然待确认：`chat.*.js` 全量搜索 0 命中，`landing/checkin` 也只在客户端出现，
+> 判断来自客户端 SDK。若开启后业务码从 `710010702` 变成别的，说明 AGW 这一段已对上，
+> 剩下只有 `biz_params`。
+
 ---
 
 <a id="credentials"></a>
+
+### 🖥️ 浏览器模式（绕开 SDK 签名，推荐用于「签到按钮点不了」的账号）
+
+服务端要求活动页 SDK 现场生成 `biz_params`，纯 HTTP 复现不了；但社区实测证明
+**带上客户端 UA 后用真实浏览器打开活动页点按钮是可行的** —— 签名由页面自己的 JS 生成。
+
+```bash
+pip install playwright && python -m playwright install chromium
+python doubaowork_daily.py --browser              # 无头
+python doubaowork_daily.py --browser --browser-headful   # 看着它点（调试）
+```
+
+流程：注入 Cookie → 打开 `https://www.doubao.com/pc/agent-explore` → 先判断是否已签到
+→ 按「立即领取 / 立即签到 / 去签到 / 领取」候选文案点击 → 截图存档到 `screenshots/`。
+
+结果码：`claimed`（点了且页面显示已签到）/ `already`（本来已签）/ `clicked`（点了待确认）/
+`unknown`（找不到按钮，通常未登录或改版）。按钮文案变了就补进 `BROWSER_CLICK_TEXTS`。
+
 ## 🔑 凭据与环境变量
 
 ### 账号
