@@ -1612,8 +1612,12 @@ def notify(title: str, content: str) -> None:
 # 服务端要求活动页 SDK 生成 biz_params，纯 HTTP 复现不了；但社区实测（tututashu/
 # doubao-auto-checkin）证明：带上客户端 UA 后用真实浏览器打开活动页点按钮是可行的，
 # 因为签名由页面自己的 JS 生成。这里就是那条路径，作为纯 HTTP 之外的可靠兜底。
-BROWSER_CLICK_TEXTS = ("立即领取", "立即签到", "去签到", "领取")
-BROWSER_ALREADY_TEXTS = ("已签到", "今日已领", "已领取", "明天再来")
+# 以下常量对齐社区实测通过的实现（tututashu/doubao-auto-checkin）：
+# 顺序、文案、判定方式都照搬，避免自己拍脑袋改坏幂等判据。
+BROWSER_CLICK_TEXTS = ("立即签到", "立即领取", "签到领额度", "今日签到", "签到")
+BROWSER_ALREADY_TEXTS = ("已签到", "明日再来", "今日已领")
+BROWSER_SUCCESS_TEXTS = ("签到成功", "已签到", "领取成功", "明日再来")
+BROWSER_CLIENT_ONLY_TEXTS = ("仅支持在豆包电脑版", "仅支持豆包电脑版", "下载电脑版")
 
 
 def browser_checkin(
@@ -1654,36 +1658,71 @@ def browser_checkin(
                     "name": name, "value": value, "domain": ".doubao.com", "path": "/",
                 }])
             page = context.new_page()
-            page.goto(LANDING_PAGE, timeout=int(min(60000, budget_s * 1000)), wait_until="domcontentloaded")
+
+            # 导航 + 分桶退避（5/15/30s）：导航是只读操作，重试安全
+            opened = False
+            for attempt, wait in enumerate((0, 5, 15, 30)):
+                if wait:
+                    page.wait_for_timeout(wait * 1000)
+                try:
+                    page.goto(LANDING_PAGE, wait_until="domcontentloaded",
+                              timeout=int(min(30000, budget_s * 1000)))
+                    opened = True
+                    break
+                except Exception as exc:
+                    log("   导航失败（第 %d 次）：%s" % (attempt + 1, str(exc)[:60]))
+            if not opened:
+                outcome.update(status="network", message="活动页打不开（重试后仍失败）")
+                return outcome
             page.wait_for_timeout(3500)
 
-            # 幂等：已签到就别再点
             body = page.inner_text("body")
+
+            # 平台拦截：只认客户端
+            for marker in BROWSER_CLIENT_ONLY_TEXTS:
+                if marker in body:
+                    outcome.update(status="client_only",
+                                   message="活动页提示「%s」，UA 未被识别为客户端" % marker)
+                    return outcome
+
+            # 幂等判据（实测最可靠）：任务卡片在、但「立即签到」按钮消失 = 已签
+            if "每日签到" in body and "立即签到" not in body:
+                outcome.update(status="already", message="「每日签到」在而「立即签到」不在 → 今日已签")
+                return outcome
             for marker in BROWSER_ALREADY_TEXTS:
                 if marker in body:
                     outcome.update(status="already", message="页面显示「%s」" % marker)
-                    break
-            else:
-                clicked = None
-                for text in BROWSER_CLICK_TEXTS:
-                    try:
-                        loc = page.get_by_text(text, exact=False).first
-                        if loc.count() and loc.is_visible():
-                            loc.click(timeout=10000)
-                            clicked = text
-                            break
-                    except Exception:
+                    return outcome
+
+            # 找按钮：优先 role=button，再退到文本节点（实测这样命中率最高）
+            clicked = None
+            for text in BROWSER_CLICK_TEXTS:
+                try:
+                    loc = page.get_by_role("button", name=text, exact=False)
+                    if loc.count() == 0:
+                        loc = page.get_by_text(text, exact=False)
+                    if loc.count() == 0:
                         continue
-                if clicked:
-                    page.wait_for_timeout(3500)
-                    after = page.inner_text("body")
-                    ok = any(m in after for m in BROWSER_ALREADY_TEXTS) or "成功" in after
-                    outcome.update(
-                        status="claimed" if ok else "clicked",
-                        message="已点击「%s」%s" % (clicked, "，页面显示已签到" if ok else "，结果待确认"),
-                    )
-                else:
-                    outcome.update(status="unknown", message="页面上没找到签到按钮（可能改版或未登录）")
+                    target = loc.first
+                    if target.is_visible():
+                        target.click(timeout=5000)
+                        clicked = text
+                        break
+                except Exception:
+                    continue
+
+            if not clicked:
+                outcome.update(status="unknown", message="页面上没找到签到按钮（可能改版或未登录）")
+                return outcome
+
+            page.wait_for_timeout(3500)
+            after = page.inner_text("body")
+            if "每日签到" in after and "立即签到" not in after:
+                outcome.update(status="claimed", message="已点击「%s」，按钮已消失 → 签到成功" % clicked)
+            elif any(m in after for m in BROWSER_SUCCESS_TEXTS):
+                outcome.update(status="claimed", message="已点击「%s」，页面出现成功标志" % clicked)
+            else:
+                outcome.update(status="clicked", message="已点击「%s」，结果待确认" % clicked)
         finally:
             try:
                 page.screenshot(path=shot, full_page=True)  # type: ignore[possibly-undefined]
