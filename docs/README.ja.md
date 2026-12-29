@@ -8,7 +8,7 @@
 
 [简体中文](../README.md) | [English](README.en.md) | [繁體中文](README.zh-Hant.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Português (BR)](README.pt-BR.md)
 
-**現在のバージョン：** v1.4.0
+**現在のバージョン：** v1.4.1
 
 <img src="https://img.shields.io/github/v/release/L0NE-6/DoubaoWork-Daily?style=for-the-badge&label=Release&color=2ea44f&logo=github" />
 <img src="https://img.shields.io/github/stars/L0NE-6/DoubaoWork-Daily?style=for-the-badge&label=Stars&color=FFC75F&logo=github" />
@@ -45,7 +45,7 @@ python doubaowork_daily.py --browser
 
 結果コード：`claimed` / `already` / `clicked` / `unknown` / `client_only` / `network`。
 
-デフォルト UA に `SamanthaDoubao/2.33.3` を追加（活動ページは `/SamanthaDoubao/` を検査）。
+デフォルト UA に `SamanthaDoubaoWork/2.39.12` を追加（活動ページは `/SamanthaDoubao/` を検査）。
 `AgwCommonParam`（web bundle から復元した平文 JSON）は `DOUBAOWORK_SEND_AGW_PARAM=1` で送信可能。
 `biz_params` はクライアント SDK 由来で未確認。
 
@@ -125,7 +125,7 @@ pip3 install requests
 | `DOUBAOWORK_WEB_ID` | 任意の Web ID |
 | `DOUBAOWORK_FINGERPRINT` | 任意の Fingerprint |
 | `DOUBAOWORK_USER_AGENT` | 任意の User-Agent |
-| `DOUBAOWORK_CLIENT_VERSION` | 任意のクライアント版。既定 `2.33.5` |
+| `DOUBAOWORK_CLIENT_VERSION` | 任意のクライアント版。既定 `2.39.12` |
 | `DOUBAOWORK_PROXY` | HTTP(S) / SOCKS5 プロキシ |
 | `DOUBAOWORK_CAMPAIGN_GROUP` | query の読み取り専用 detail 確認用。claim の launch 条件は回避しない |
 | `DOUBAOWORK_NO_NOTIFY` | `1` で通知を無効化 |

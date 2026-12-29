@@ -8,7 +8,7 @@
 
 [简体中文](../README.md) | [English](README.en.md) | [繁體中文](README.zh-Hant.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Português (BR)](README.pt-BR.md)
 
-**Current version:** v1.4.0
+**Current version:** v1.4.1
 
 <img src="https://img.shields.io/github/v/release/L0NE-6/DoubaoWork-Daily?style=for-the-badge&label=Release&color=2ea44f&logo=github" />
 <img src="https://img.shields.io/github/stars/L0NE-6/DoubaoWork-Daily?style=for-the-badge&label=Stars&color=FFC75F&logo=github" />
@@ -44,7 +44,7 @@ Flow: inject Cookie → open `https://www.doubao.com/pc/agent-explore` → idemp
 
 Result codes: `claimed` / `already` / `clicked` / `unknown` / `client_only` / `network`.
 
-The default UA now carries `SamanthaDoubao/2.33.3` (the activity page checks `/SamanthaDoubao/` in the UA).
+The default UA now carries `SamanthaDoubaoWork/2.39.12` (the activity page checks `/SamanthaDoubao/` in the UA).
 `AgwCommonParam` (plain JSON built from web-bundle fields) can be sent with `DOUBAOWORK_SEND_AGW_PARAM=1`;
 `biz_params` still comes from the client SDK and is not confirmed yet.
 
@@ -125,7 +125,7 @@ To enable the schedule, uncomment its two lines. `15 1 * * *` is UTC and corresp
 | `DOUBAOWORK_WEB_ID` | Optional | Web ID |
 | `DOUBAOWORK_FINGERPRINT` | Optional | Fingerprint; falls back to `s_v_web_id` or `fp` |
 | `DOUBAOWORK_USER_AGENT` | Optional | Custom User-Agent |
-| `DOUBAOWORK_CLIENT_VERSION` | Optional | Client version; default `2.33.5` |
+| `DOUBAOWORK_CLIENT_VERSION` | Optional | Client version; default `2.39.12` |
 | `DOUBAOWORK_PROXY` | Optional | HTTP(S) / SOCKS5 proxy |
 | `DOUBAOWORK_CAMPAIGN_GROUP` | Optional | Read-only detail probe for query when launch has no campaign group; never bypasses claim gating |
 | `DOUBAOWORK_NO_NOTIFY` | Optional | Set to `1` to disable notifications |

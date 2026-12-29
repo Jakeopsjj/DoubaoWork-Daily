@@ -1,3 +1,17 @@
+## [1.4.1] - 2026-12-29
+
+### Changed
+
+- 客户端指纹对齐桌面端 2.39.12：`DEFAULT_CLIENT_VERSION` 2.33.5 → `2.39.12`，
+  `RUNTIME_VERSION` 3.42.2 → `3.48.4`，默认 UA 产品标识
+  `SamanthaDoubao/2.33.5` → `SamanthaDoubaoWork/2.39.12`（与 magpie 插件一致）。
+- `AgwCommonParam` 的 `pc_version` / `doubao_pc_version` 随之默认使用 2.39.12；
+  仍可用 `DOUBAOWORK_CLIENT_VERSION` / `DOUBAOWORK_USER_AGENT` 覆盖。
+
+### Tests
+
+- 新增客户端版本 / runtime / UA 标识一致性回归；57 项单测通过。
+
 ## [1.4.0] - 2026-12-04
 
 ### Added

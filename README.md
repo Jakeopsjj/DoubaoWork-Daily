@@ -6,7 +6,7 @@
 
 **豆包工作每日签到单文件脚本：发现活动、定位唯一 daily_checkin、领取奖励，并通过活动详情回读确认 checked_in_today。**
 
-> 当前版本：**v1.4.0**（2026-12-14） · 新增浏览器签到模式（`--browser`）与 `AgwCommonParam` 构造 · query/claim 双模式、活动组识别、固定锁、pending 台账、脱敏诊断
+> 当前版本：**v1.4.1**（2026-12-29） · 客户端指纹对齐 2.39.12 / runtime 3.48.4 / UA `SamanthaDoubaoWork/2.39.12` · query/claim 双模式、活动组识别、固定锁、pending 台账、脱敏诊断
 
 [简体中文](README.md) · [English](docs/README.en.md) · [繁體中文](docs/README.zh-Hant.md) · [日本語](docs/README.ja.md) · [한국어](docs/README.ko.md) · [Português (BR)](docs/README.pt-BR.md)
 
@@ -86,7 +86,7 @@ Cookie
 
 > 🔑 **客户端判据（2026-12 定位）**：签到活动页 `https://www.doubao.com/pc/agent-explore` 会校验
 > 「是否豆包电脑版」，社区实测判据就是 **UA 里有没有 `SamanthaDoubao` 子串** —— 不带它一律被
-> 「仅支持在豆包电脑版参与」拦下。本脚本自 v1.3.5 起默认 UA 就带 `SamanthaDoubao/2.33.5`，
+> 「仅支持在豆包电脑版参与」拦下。本脚本自 v1.4.1 起默认 UA 带 `SamanthaDoubaoWork/2.39.12`（豆包工作客户端标识），
 > 可用 `DOUBAOWORK_USER_AGENT` 覆盖。
 >
 > ⚠️ **代价提醒**：有实测记录指出，未签到时发 `landing/checkin` 拿到 `710010702` 会**吃掉当天额度**
@@ -159,7 +159,7 @@ python doubaowork_daily.py --browser --browser-headful   # 看着它点（调试
 | `DOUBAOWORK_WEB_ID` | 可选 Web ID |
 | `DOUBAOWORK_FINGERPRINT` | 可选指纹；缺省读取 Cookie |
 | `DOUBAOWORK_USER_AGENT` | 可选 User-Agent |
-| `DOUBAOWORK_CLIENT_VERSION` | 默认 `2.33.5` |
+| `DOUBAOWORK_CLIENT_VERSION` | 默认 `2.39.12` |
 | `DOUBAOWORK_PROXY` | HTTP(S) / SOCKS5 代理 |
 | `DOUBAOWORK_CAMPAIGN_GROUP` | 只用于 query 的缺组详情探测 |
 | `DOUBAOWORK_NO_NOTIFY` | `1` 表示关闭通知 |
@@ -343,7 +343,7 @@ DoubaoWork-Daily/
 <a id="release"></a>
 ## 📦 版本与发布
 
-- 当前版本：`v1.4.0`，新增 `--browser` 浏览器签到模式与 `AgwCommonParam` 构造（issue #3）。
+- 当前版本：`v1.4.1`，客户端指纹（UA / pc_version / runtime_version）对齐桌面端 2.39.12。
 - 历史版本保留在 [Releases](https://github.com/L0NE-6/DoubaoWork-Daily/releases)。
 - 变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 

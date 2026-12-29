@@ -410,7 +410,7 @@ class DoubaoWorkTests(unittest.TestCase):
         params = dict(client.query_params())
         self.assertEqual("1044603", params["aid"])
         self.assertEqual("verify_dev-1", params["fp"])
-        self.assertEqual("2.33.5", params["pc_version"])
+        self.assertEqual("2.39.12", params["pc_version"])
 
     def test_already_claimed_is_neutral(self):
         result = self.claim(FakeClient([detail(checked=True, state=3)]))
@@ -1169,3 +1169,11 @@ class ClientUaTests(unittest.TestCase):
     def test_landing_page_constant(self):
         import doubaowork_daily as dw
         self.assertEqual("https://www.doubao.com/pc/agent-explore", dw.LANDING_PAGE)
+
+    def test_client_version_runtime_and_ua_token_aligned(self):
+        import doubaowork_daily as dw
+        self.assertEqual("2.39.12", dw.DEFAULT_CLIENT_VERSION)
+        self.assertEqual("3.48.4", dw.RUNTIME_VERSION)
+        self.assertEqual("SamanthaDoubaoWork/2.39.12", dw.CLIENT_UA_TOKEN)
+        self.assertTrue(dw.DEFAULT_USER_AGENT.endswith(" " + dw.CLIENT_UA_TOKEN))
+        self.assertIn("Chrome/147.0.0.0", dw.DEFAULT_USER_AGENT)
