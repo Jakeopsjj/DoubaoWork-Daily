@@ -8,7 +8,7 @@
 
 [简体中文](../README.md) | [English](README.en.md) | [繁體中文](README.zh-Hant.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Português (BR)](README.pt-BR.md)
 
-**현재 버전:** v1.4.0
+**현재 버전:** v1.4.1
 
 <img src="https://img.shields.io/github/v/release/L0NE-6/DoubaoWork-Daily?style=for-the-badge&label=Release&color=2ea44f&logo=github" />
 <img src="https://img.shields.io/github/stars/L0NE-6/DoubaoWork-Daily?style=for-the-badge&label=Stars&color=FFC75F&logo=github" />
@@ -45,7 +45,7 @@ python doubaowork_daily.py --browser
 
 결과 코드: `claimed` / `already` / `clicked` / `unknown` / `client_only` / `network`.
 
-기본 UA 에 `SamanthaDoubao/2.33.3` 추가 (활동 페이지가 `/SamanthaDoubao/` 검사).
+기본 UA 에 `SamanthaDoubaoWork/2.39.12` 추가 (활동 페이지가 `/SamanthaDoubao/` 검사).
 `AgwCommonParam`(web bundle 에서 복원한 평문 JSON)은 `DOUBAOWORK_SEND_AGW_PARAM=1` 로 전송.
 `biz_params` 는 클라이언트 SDK 에서 오며 아직 미확인.
 
@@ -125,7 +125,7 @@ pip3 install requests
 | `DOUBAOWORK_WEB_ID` | 선택 Web ID |
 | `DOUBAOWORK_FINGERPRINT` | 선택 Fingerprint |
 | `DOUBAOWORK_USER_AGENT` | 선택 User-Agent |
-| `DOUBAOWORK_CLIENT_VERSION` | 선택 클라이언트 버전, 기본 `2.33.5` |
+| `DOUBAOWORK_CLIENT_VERSION` | 선택 클라이언트 버전, 기본 `2.39.12` |
 | `DOUBAOWORK_PROXY` | HTTP(S) / SOCKS5 프록시 |
 | `DOUBAOWORK_CAMPAIGN_GROUP` | query의 읽기 전용 상세 조회용. claim의 launch 게이트를 우회하지 않음 |
 | `DOUBAOWORK_NO_NOTIFY` | `1`이면 알림 비활성화 |

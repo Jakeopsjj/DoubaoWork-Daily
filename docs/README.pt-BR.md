@@ -8,7 +8,7 @@
 
 [简体中文](../README.md) | [English](README.en.md) | [繁體中文](README.zh-Hant.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Português (BR)](README.pt-BR.md)
 
-**Versão atual:** v1.4.0
+**Versão atual:** v1.4.1
 
 <img src="https://img.shields.io/github/v/release/L0NE-6/DoubaoWork-Daily?style=for-the-badge&label=Release&color=2ea44f&logo=github" />
 <img src="https://img.shields.io/github/stars/L0NE-6/DoubaoWork-Daily?style=for-the-badge&label=Stars&color=FFC75F&logo=github" />
@@ -43,7 +43,7 @@ Fluxo: injeta Cookie → abre `https://www.doubao.com/pc/agent-explore` → chec
 
 Códigos: `claimed` / `already` / `clicked` / `unknown` / `client_only` / `network`.
 
-O UA padrão agora traz `SamanthaDoubao/2.33.3` (a página verifica `/SamanthaDoubao/` no UA).
+O UA padrão agora traz `SamanthaDoubaoWork/2.39.12` (a página verifica `/SamanthaDoubao/` no UA).
 `AgwCommonParam` (JSON puro extraído do web bundle) pode ser enviado com `DOUBAOWORK_SEND_AGW_PARAM=1`;
 `biz_params` ainda vem do SDK do cliente e não foi confirmado.
 
@@ -123,7 +123,7 @@ Para ativar o agendamento, remova os comentários. `15 1 * * *` usa UTC e corres
 | `DOUBAOWORK_WEB_ID` | Web ID opcional |
 | `DOUBAOWORK_FINGERPRINT` | Fingerprint opcional |
 | `DOUBAOWORK_USER_AGENT` | User-Agent opcional |
-| `DOUBAOWORK_CLIENT_VERSION` | Versão do cliente; padrão `2.33.5` |
+| `DOUBAOWORK_CLIENT_VERSION` | Versão do cliente; padrão `2.39.12` |
 | `DOUBAOWORK_PROXY` | Proxy HTTP(S) / SOCKS5 |
 | `DOUBAOWORK_CAMPAIGN_GROUP` | Consulta de detalhe somente leitura no query; nunca ignora o gate do claim |
 | `DOUBAOWORK_NO_NOTIFY` | `1` desativa notificações |
